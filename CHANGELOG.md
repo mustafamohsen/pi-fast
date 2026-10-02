@@ -10,6 +10,8 @@ This project uses semver. Alpha releases use prerelease versions such as `0.1.0-
 
 - Added Fast-mode support for `gpt-5.6`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, and `gpt-6.1-sol` on the built-in `openai-codex` provider.
 - Added regression tests for model gating, status, payload mutation, and service-tier clearing across all supported models.
+- Expanded the real-response benchmark with a four-configuration Astra/Sol matrix, explicit reasoning levels, balanced on/off pairs, sanitized request verification, streaming latency metrics, token usage, saved answers, and paired speedup reports.
+- Added offline benchmark statistics/validation tests and fake-CLI integration tests; benchmark artifacts are ignored by Git.
 
 ### Fixed
 
