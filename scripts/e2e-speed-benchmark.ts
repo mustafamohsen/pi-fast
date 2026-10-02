@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -9,16 +18,17 @@ import {
   type FastMode,
   MATRIX,
   median,
-  modeOrder,
   type Observation,
   PROMPT,
   pairedSpeedup,
   percentile,
   type Sample,
   SYSTEM_PROMPT,
+  schedule,
   TELEMETRY_PREFIX,
   type Thinking,
   validateObservation,
+  validateResume,
 } from "./benchmark/core.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,12 +40,14 @@ interface Args {
   extension: string;
   timeoutMs: number;
   outputDir: string;
+  resume: boolean;
 }
 function parseArgs(): Args {
   let matrix = false;
   let model = "openai-codex/gpt-5.5";
   let thinking: Thinking = "medium";
   const args: Args = {
+    resume: false,
     iterations: 5,
     warmups: 1,
     configurations: [],
@@ -47,6 +59,10 @@ function parseArgs(): Args {
   const argv = process.argv.slice(2).filter((arg) => arg !== "--");
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];
+    if (flag === "--resume") {
+      args.resume = true;
+      continue;
+    }
     if (flag === "--matrix") {
       matrix = true;
       continue;
@@ -88,6 +104,7 @@ function parseArgs(): Args {
   }
   if (matrix && (argv.includes("--model") || argv.includes("--thinking")))
     throw new Error("--matrix cannot be combined with --model/--thinking");
+  if (args.resume && !argv.includes("--output-dir")) throw new Error("--resume requires --output-dir");
   args.configurations = matrix ? MATRIX : [{ model, thinking }];
   for (const config of args.configurations) {
     if (!/^openai-codex\/[^/]+$/.test(config.model)) throw new Error("Use an exact openai-codex/model ID");
@@ -103,7 +120,15 @@ function runPi(
   iteration: number,
   cwd: string,
 ): Sample {
-  const id = `${phase}-${iteration}-${config.model.split("/")[1]}-${config.thinking}-${mode}`;
+  const baseId = `${phase}-${iteration}-${config.model.split("/")[1]}-${config.thinking}-${mode}`;
+  let id = baseId;
+  for (
+    let attempt = 2;
+    existsSync(join(args.outputDir, `${id}.json`)) || existsSync(join(args.outputDir, `${id}.txt`));
+    attempt++
+  ) {
+    id = `${baseId}.attempt-${attempt}`;
+  }
   const start = performance.now();
   const result = spawnSync(
     "pi",
@@ -210,6 +235,11 @@ function report(args: Args, samples: Sample[]): string {
     "- Effective output tok/s divides provider-reported output tokens (which may include hidden reasoning) by full request time. It is NOT pure visible-token decoding throughput. Text streaming span and character count are in samples.jsonl.",
     "- One coding prompt tests latency, not broad model quality. Output length/reasoning can vary; answers are saved but not executed or scored. Ten samples do not provide a stable tail-latency estimate (p95 is effectively the maximum).",
     "- No automatic replacement samples: timeout, retries, tier mismatch, or unsuccessful completion stop the run and preserve partial artifacts. Provider-internal transport retries may not be observable.",
+    ...(existsSync(join(args.outputDir, "resumes.jsonl"))
+      ? [
+          "- This run was explicitly resumed after interruption. See resumes.jsonl, archived failure notes, and attempt-suffixed observations for excluded attempts. Only valid samples enter latency statistics; failures still consume usage.",
+        ]
+      : []),
     "",
   );
   return lines.join("\n");
@@ -217,38 +247,59 @@ function report(args: Args, samples: Sample[]): string {
 
 function main(): void {
   const args = parseArgs();
-  // Refuse to mix results or overwrite a previous benchmark.
-  mkdirSync(dirname(args.outputDir), { recursive: true });
-  mkdirSync(args.outputDir);
   const version = spawnSync("pi", ["--version"], { encoding: "utf8" });
-  writeFileSync(
-    join(args.outputDir, "manifest.json"),
-    `${JSON.stringify({ ...args, startedAt: new Date().toISOString(), piVersion: version.stdout.trim(), systemPrompt: SYSTEM_PROMPT }, null, 2)}\n`,
-  );
+  if (version.status !== 0) throw new Error("Cannot determine Pi version");
+  const runs = schedule(args.configurations, args.warmups, args.iterations);
+  let samples: Sample[] = [];
+  if (args.resume) {
+    const manifest = JSON.parse(readFileSync(join(args.outputDir, "manifest.json"), "utf8"));
+    for (const key of ["iterations", "warmups", "configurations", "prompt", "extension", "timeoutMs"] as const) {
+      if (JSON.stringify(manifest[key]) !== JSON.stringify(args[key]))
+        throw new Error(`Resume configuration mismatch: ${key}`);
+    }
+    if (manifest.piVersion !== version.stdout.trim() || manifest.systemPrompt !== SYSTEM_PROMPT) {
+      throw new Error("Resume Pi version/system prompt mismatch");
+    }
+    const samplesPath = join(args.outputDir, "samples.jsonl");
+    samples = existsSync(samplesPath)
+      ? readFileSync(samplesPath, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as Sample)
+      : [];
+    validateResume(samples, runs);
+    const resumedAt = new Date().toISOString();
+    if (existsSync(join(args.outputDir, "failure.txt"))) {
+      renameSync(
+        join(args.outputDir, "failure.txt"),
+        join(args.outputDir, `failure-before-resume-${resumedAt.replaceAll(":", "-")}.txt`),
+      );
+    }
+    appendFileSync(
+      join(args.outputDir, "resumes.jsonl"),
+      `${JSON.stringify({ resumedAt, completedSamples: samples.length, remainingSamples: runs.length - samples.length })}\n`,
+    );
+  } else {
+    // Refuse to mix results or overwrite a previous benchmark.
+    mkdirSync(dirname(args.outputDir), { recursive: true });
+    mkdirSync(args.outputDir);
+    writeFileSync(
+      join(args.outputDir, "manifest.json"),
+      `${JSON.stringify({ ...args, startedAt: new Date().toISOString(), piVersion: version.stdout.trim(), systemPrompt: SYSTEM_PROMPT }, null, 2)}\n`,
+    );
+  }
   const cwd = mkdtempSync(join(tmpdir(), "pi-fast-benchmark-"));
-  const samples: Sample[] = [];
   console.log(`Results: ${args.outputDir}`);
-  console.log(
-    `Requests: ${args.configurations.length * 2 * (args.iterations + args.warmups)}. Saved Fast settings will not be changed.`,
-  );
+  console.log(`Remaining samples: ${runs.length - samples.length}. Saved Fast settings will not be changed.`);
   try {
-    for (const phase of ["warmup", "measured"] as const) {
-      const count = phase === "warmup" ? args.warmups : args.iterations;
-      for (let round = 0; round < count; round++) {
-        for (let offset = 0; offset < args.configurations.length; offset++) {
-          const configIndex = (round + offset) % args.configurations.length;
-          const config = args.configurations[configIndex];
-          for (const mode of modeOrder(round, configIndex)) {
-            console.log(`START ${phase} ${round + 1}/${count} ${config.model}:${config.thinking} fast=${mode}`);
-            const sample = runPi(args, config, mode, phase, round + 1, cwd);
-            samples.push(sample);
-            appendFileSync(join(args.outputDir, "samples.jsonl"), `${JSON.stringify(sample)}\n`);
-            console.log(
-              `DONE request=${(sample.observation.requestMs / 1000).toFixed(2)}s firstText=${((sample.observation.firstTextMs ?? 0) / 1000).toFixed(2)}s outputTokens=${sample.observation.outputTokens}`,
-            );
-          }
-        }
-      }
+    for (const run of runs.slice(samples.length)) {
+      console.log(`START ${run.phase} ${run.iteration} ${run.model}:${run.thinking} fast=${run.mode}`);
+      const sample = runPi(args, run, run.mode, run.phase, run.iteration, cwd);
+      samples.push(sample);
+      appendFileSync(join(args.outputDir, "samples.jsonl"), `${JSON.stringify(sample)}\n`);
+      console.log(
+        `DONE request=${(sample.observation.requestMs / 1000).toFixed(2)}s firstText=${((sample.observation.firstTextMs ?? 0) / 1000).toFixed(2)}s outputTokens=${sample.observation.outputTokens}`,
+      );
     }
     const markdown = report(args, samples);
     writeFileSync(join(args.outputDir, "report.md"), markdown);

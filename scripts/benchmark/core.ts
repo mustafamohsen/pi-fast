@@ -55,6 +55,35 @@ export function modeOrder(iteration: number, configurationIndex: number): FastMo
   return (iteration + configurationIndex) % 2 === 0 ? ["off", "on"] : ["on", "off"];
 }
 
+export type ScheduledRun = Configuration & Pick<Sample, "mode" | "phase" | "iteration">;
+
+export function schedule(configurations: Configuration[], warmups: number, iterations: number): ScheduledRun[] {
+  const runs: ScheduledRun[] = [];
+  for (const phase of ["warmup", "measured"] as const) {
+    const count = phase === "warmup" ? warmups : iterations;
+    for (let round = 0; round < count; round++) {
+      for (let offset = 0; offset < configurations.length; offset++) {
+        const index = (round + offset) % configurations.length;
+        for (const mode of modeOrder(round, index)) {
+          runs.push({ ...configurations[index], mode, phase, iteration: round + 1 });
+        }
+      }
+    }
+  }
+  return runs;
+}
+
+export function validateResume(samples: Sample[], runs: ScheduledRun[]): void {
+  if (samples.length > runs.length) throw new Error("Too many saved samples");
+  samples.forEach((sample, index) => {
+    const expected = runs[index];
+    for (const key of ["model", "thinking", "mode", "phase", "iteration"] as const) {
+      if (sample[key] !== expected[key]) throw new Error(`Saved sample ${index} does not match the schedule`);
+    }
+    validateObservation(sample.observation, expected, expected.mode);
+  });
+}
+
 export function median(values: number[]): number {
   if (!values.length) throw new Error("Cannot summarize empty samples");
   const sorted = [...values].sort((a, b) => a - b);

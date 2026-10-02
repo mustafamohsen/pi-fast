@@ -7,7 +7,9 @@ import {
   pairedSpeedup,
   percentile,
   type Sample,
+  schedule,
   validateObservation,
+  validateResume,
 } from "../scripts/benchmark/core.ts";
 
 function observation(mode: "off" | "on" = "on"): Observation {
@@ -53,6 +55,16 @@ describe("benchmark statistics and scheduling", () => {
       });
     });
   });
+  it("resumes only a valid schedule prefix, including half-finished pairs", () => {
+    const runs = schedule([MATRIX[0]], 1, 2);
+    const samples = runs.slice(0, 3).map((run) => ({ ...run, wallMs: 2500, observation: observation(run.mode) }));
+    expect(runs).toHaveLength(6);
+    expect(() => validateResume(samples, runs)).not.toThrow();
+    expect(runs.slice(samples.length)[0]).toMatchObject({ phase: "measured", iteration: 1, mode: "on" });
+    expect(() => validateResume([...samples].reverse(), runs)).toThrow("schedule");
+    expect(() => validateResume([...samples, samples[0]], runs)).toThrow("schedule");
+  });
+
   it("uses matched measured pairs and excludes warmups", () => {
     const samples: Sample[] = ["warmup", "measured"].flatMap((phase) =>
       ["off", "on"].map((mode) => ({

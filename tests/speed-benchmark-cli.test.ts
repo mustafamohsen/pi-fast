@@ -103,6 +103,26 @@ describe("benchmark CLI without live requests", () => {
       expect(readFileSync(join(output, "failure.txt"), "utf8")).toContain("Fast request tier");
       expect(readFileSync(join(dir, "calls.jsonl"), "utf8").trim().split("\n")).toHaveLength(1);
       expect(existsSync(join(output, "report.md"))).toBe(false);
+      const failedObservation = readFileSync(join(output, "warmup-1-gpt-5.5-medium-off.json"), "utf8");
+      const resumeArgs = [script, "--iterations", "2", "--output-dir", output, "--resume"];
+      const resumed = spawnSync("bun", resumeArgs, { env, encoding: "utf8", timeout: 10_000 });
+      expect(resumed.status, resumed.stderr).toBe(0);
+      expect(readFileSync(join(dir, "calls.jsonl"), "utf8").trim().split("\n")).toHaveLength(7);
+      expect(readFileSync(join(output, "warmup-1-gpt-5.5-medium-off.json"), "utf8")).toBe(failedObservation);
+      expect(existsSync(join(output, "warmup-1-gpt-5.5-medium-off.attempt-2.json"))).toBe(true);
+      expect(existsSync(join(output, "failure.txt"))).toBe(false);
+      expect(readFileSync(join(output, "report.md"), "utf8")).toContain("explicitly resumed");
+      // A finished run can be re-summarized without spending more usage.
+      expect(spawnSync("bun", resumeArgs, { env, encoding: "utf8", timeout: 10_000 }).status).toBe(0);
+      expect(readFileSync(join(dir, "calls.jsonl"), "utf8").trim().split("\n")).toHaveLength(7);
+      const mismatch = spawnSync("bun", [...resumeArgs, "--iterations", "3"], {
+        env,
+        encoding: "utf8",
+        timeout: 10_000,
+      });
+      expect(mismatch.status).not.toBe(0);
+      expect(mismatch.stderr).toContain("Resume configuration mismatch");
+      expect(readFileSync(join(dir, "calls.jsonl"), "utf8").trim().split("\n")).toHaveLength(7);
     });
   });
 });
