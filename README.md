@@ -131,7 +131,9 @@ bun run benchmark:e2e -- --model openai-codex/gpt-6.1-sol --thinking medium --it
 
 These runs consume subscription usage, including Fast-tier multipliers. The benchmark uses a fixed coding prompt, fresh tool-free sessions, and alternating on/off order; it does not change your saved Fast setting. It verifies the outgoing model, reasoning effort, and service tier before accepting a sample.
 
-Results go to a new ignored `benchmark-results/<timestamp>/` directory: `report.md`, `manifest.json`, `samples.jsonl`, and individual answers/observations. Use `--output-dir` to choose a different new directory, `--prompt` to change the task, and `--timeout-ms` to change the per-request timeout (default 180000). A failed or invalid run stops the benchmark and retains partial artifacts; it does not spend usage on automatic replacement samples.
+Results go to a new ignored `benchmark-results/<timestamp>/` directory: `report.md`, `manifest.json`, `samples.jsonl`, and individual answers/observations. Use `--output-dir` to choose a different new directory, `--prompt` to change the task, and `--timeout-ms` to change the per-request timeout (default 180000). A failed or invalid run stops the benchmark and retains partial artifacts; it does not spend usage on automatic replacement samples. Pi itself may retry a provider error, but such samples are excluded.
+
+To explicitly resume an interrupted run, repeat its original arguments with `--resume --output-dir <existing-directory>`. The runner verifies the saved configuration, Pi version, and sample order, skips completed samples, and preserves failed attempts separately. Replacement attempts consume additional usage.
 
 The report separates request latency, time to first visible text, and whole-process latency, and includes output usage and paired speedup intervals. Effective output tokens/sec includes reasoning and waiting time, so it is **not** pure decoding speed. One prompt and ten pairs are exploratory; output lengths, caching, and service load can affect results. Answers are saved for inspection, not executed or quality-scored. Outgoing tier verification does not prove backend tier acceptance or billing.
 
