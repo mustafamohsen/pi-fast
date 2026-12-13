@@ -8,8 +8,13 @@ export const DEFAULT_SUPPORTED_MODELS = [
   "gpt-6-sol",
   "gpt-6-luna",
   "gpt-6.1-sol",
+  "gpt-6.2-astra",
+  "gpt-6.3-astra",
 ] as const;
-const LEGACY_DEFAULT_SUPPORTED_MODELS = ["gpt-5.4", "gpt-5.5"] as const;
+const LEGACY_DEFAULT_SUPPORTED_MODELS = [
+  ["gpt-5.4", "gpt-5.5"],
+  ["gpt-5.4", "gpt-5.5", "gpt-5.6", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"],
+] as const;
 
 export type FastCommandAction = "on" | "off" | "status";
 
@@ -73,8 +78,9 @@ export function normalizeConfig(input: unknown, now = new Date()): FastModeConfi
       : fallback.supportedModels;
   // Older releases persisted the default list. Upgrade that exact list, but preserve custom allowlists.
   if (
-    supportedModels.length === LEGACY_DEFAULT_SUPPORTED_MODELS.length &&
-    LEGACY_DEFAULT_SUPPORTED_MODELS.every((id) => supportedModels.includes(id))
+    LEGACY_DEFAULT_SUPPORTED_MODELS.some(
+      (ids) => supportedModels.length === ids.length && ids.every((id) => supportedModels.includes(id)),
+    )
   ) {
     supportedModels = fallback.supportedModels;
   }

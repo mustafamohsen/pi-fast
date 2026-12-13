@@ -25,10 +25,14 @@ Current model allowlist:
 - `openai-codex/gpt-6-sol`
 - `openai-codex/gpt-6-luna`
 - `openai-codex/gpt-6.1-sol`
+- `openai-codex/gpt-6.2-astra`
+- `openai-codex/gpt-6.3-astra`
+
+GPT-6.2 Astra and GPT-6.3 Astra Fast support is documented in OpenAI's [Fast pricing table](https://developers.openai.com/codex/pricing#speed-multipliers).
 
 Newer entries follow OpenAI's [Speed](https://developers.openai.com/codex/speed) and [Models](https://developers.openai.com/codex/models) docs. Availability depends on your plan, client, workspace settings, and rollout. The extension does not add models to Pi's catalog or grant access; run `pi update --models` if your catalog is out of date. Existing GPT-5.4/GPT-5.5 entries remain for compatibility, not as a guarantee of continued availability. Ultrafast is a separate mode and is not enabled by this extension.
 
-Saved configs containing exactly the old default allowlist (`gpt-5.4`, `gpt-5.5`) automatically use the expanded defaults on load. Custom `supportedModels` lists, including empty lists, are preserved; add new IDs to those lists manually.
+Saved configs containing exactly either previous default allowlist (the original two-model list or the seven-model list through `gpt-6.1-sol`) automatically use the expanded defaults on load. Custom `supportedModels` lists, including empty lists, are preserved; add new IDs to those lists manually.
 
 The extension only applies to Pi's built-in `openai-codex` provider. It will not silently enable Fast mode for custom OpenAI-compatible providers or normal OpenAI API-key usage.
 

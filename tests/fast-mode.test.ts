@@ -24,7 +24,17 @@ describe("parseFastCommand", () => {
   });
 });
 
-const supportedModelIds = ["gpt-5.4", "gpt-5.5", "gpt-5.6", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"];
+const supportedModelIds = [
+  "gpt-5.4",
+  "gpt-5.5",
+  "gpt-5.6",
+  "gpt-6-astra",
+  "gpt-6-sol",
+  "gpt-6-luna",
+  "gpt-6.1-sol",
+  "gpt-6.2-astra",
+  "gpt-6.3-astra",
+];
 
 describe("normalizeConfig", () => {
   it("defaults to all documented Fast-capable models", () => {
@@ -32,9 +42,12 @@ describe("normalizeConfig", () => {
     expect(normalizeConfig({ enabled: true }).supportedModels).toEqual(supportedModelIds);
   });
 
-  it("upgrades the old saved default allowlist without changing other settings", () => {
+  it.each([
+    { ids: [" gpt-5.5 ", "gpt-5.4", "gpt-5.5"] },
+    { ids: ["gpt-5.4", "gpt-5.5", "gpt-5.6", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol"] },
+  ])("upgrades the old saved default allowlist without changing other settings: $ids", ({ ids }) => {
     const config = normalizeConfig({
-      supportedModels: [" gpt-5.5 ", "gpt-5.4", "gpt-5.5"],
+      supportedModels: ids,
       enabled: true,
       requestServiceTier: "custom-tier",
       clearServiceTier: true,
@@ -102,6 +115,8 @@ describe("applyFastModeToPayload", () => {
     "gpt-5.3-codex-spark",
     "gpt-6",
     "gpt-6-astra-ultrafast",
+    "gpt-6.2-astra-ultrafast",
+    "gpt-6.3-astra-ultrafast",
     "gpt-7",
   ])("does not infer Fast support for %s", (id) => {
     const config = { ...defaultConfig(), enabled: true };
