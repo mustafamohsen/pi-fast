@@ -8,7 +8,7 @@
 /fast status
 ```
 
-This is alpha software. It works against the Pi and Codex behavior I verified on 2026-06-01, but OpenAI's Codex service-tier catalog can change. The extension keeps the request tier configurable for that reason.
+This is alpha software. Live CLI smoke tests passed for GPT-6.2 Astra and GPT-6.3 Astra on 2026-12-14 with Fast on and off; see [validation results](docs/validation.md#astra-live-smoke-results-2026-12-14). OpenAI's Codex service-tier catalog can change, so the extension keeps the request tier configurable.
 
 ## What it does
 
@@ -67,8 +67,8 @@ Restart Pi or run `/reload`, then use:
 For one-off CLI runs without changing `~/.pi/agent/fast-mode.json`, use the extension flags:
 
 ```bash
-pi -e ./extensions/fast-mode.ts --model openai-codex/gpt-5.5 --fast on -p "say ok"
-pi -e ./extensions/fast-mode.ts --model openai-codex/gpt-5.5 --fast off -p "say ok"
+pi -e ./extensions/fast-mode.ts --model openai-codex/gpt-6.3-astra --fast on -p "say ok"
+pi -e ./extensions/fast-mode.ts --model openai-codex/gpt-6.3-astra --fast off -p "say ok"
 ```
 
 Diagnostics are available with `--fast-verbose 0|1|2|3`:

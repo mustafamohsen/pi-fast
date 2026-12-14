@@ -18,6 +18,11 @@ This project uses semver. Alpha releases use prerelease versions such as `0.1.0-
 
 - Automatically expand the old saved default model allowlist on load while preserving custom allowlists and other settings.
 
+### Documentation
+
+- Recorded successful live CLI smoke tests for GPT-6.2 Astra and GPT-6.3 Astra with Fast on and off on 2026-12-14, including outgoing tiers, timings, reproduction commands, and validation limits.
+- Updated README and validation examples to GPT-6.3 Astra and documented the passing 51-test automated suite.
+
 ## [0.1.0-alpha.2] - 2026-06-01
 
 ### Packaging
